@@ -111,6 +111,11 @@
                         class="contador">0</span>
                 </button>
 
+                <button type="button" id="btnCuenta" class="btn-icono" aria-label="Mi cuenta" aria-haspopup="dialog" title="Mi cuenta">
+                    <i class="bi bi-person-circle" aria-hidden="true"></i>
+                    <span class="cuenta-indicador" hidden id="cuentaIndicador"></span>
+                </button>
+
                 <button type="button" id="btnCarrito"
                     class="btn-icono" aria-label="Abrir carrito">
 
@@ -520,8 +525,10 @@
                     <button type="button" id="aplicarCupon">
                         Aplicar
                     </button>
+                    <button type="button" id="quitarCupon" hidden>Quitar</button>
 
                 </div>
+                <p id="estadoCupon" class="estado-cupon" aria-live="polite"></p>
 
             </div>
 
@@ -584,8 +591,7 @@
         </div>
 
         <p>
-            Esta compra es una simulación educativa.
-            No se realizará ningún cobro real.
+            Compra educativa: no se realizará ningún cobro real. Usá datos ficticios para la simulación.
         </p>
 
         <form id="formularioCompra">
@@ -597,7 +603,7 @@
                 </label>
 
                 <input type="text" id="nombreCliente"
-                    name="nombre" autocomplete="name"
+                    name="nombre" autocomplete="off" minlength="3" maxlength="80"
                     required>
 
             </div>
@@ -609,9 +615,14 @@
                 </label>
 
                 <input type="email" id="emailCliente"
-                    name="email" autocomplete="email"
+                    name="email" autocomplete="off" maxlength="120"
                     required>
 
+            </div>
+
+            <div class="formulario-grupo">
+                <label for="telefonoCliente">Teléfono</label>
+                <input type="tel" id="telefonoCliente" name="telefono" autocomplete="off" minlength="7" maxlength="20" required placeholder="099 000 000">
             </div>
 
             <div class="formulario-grupo">
@@ -622,7 +633,7 @@
 
                 <input type="text" id="direccionCliente"
                     name="direccion"
-                    autocomplete="street-address"
+                    autocomplete="off" minlength="5" maxlength="150"
                     required>
 
             </div>
@@ -679,6 +690,7 @@
 
             </div>
 
+            <div class="checkout-resumen" id="detalleCheckout" aria-live="polite"></div>
             <div class="checkout-total">
 
                 <span>Total a pagar</span>
@@ -690,12 +702,74 @@
             <button type="submit" class="btn-primario">
 
                 <i class="bi bi-check-circle"></i>
-                Confirmar pedido
+                Confirmar pedido simulado
 
             </button>
 
         </form>
 
+    </dialog>
+
+    <!-- Cuenta de cliente: servicio de autenticación independiente del simulador -->
+    <dialog id="cuentaPanel" class="cuenta-panel" aria-labelledby="cuentaTitulo">
+        <div class="cuenta-cabecera">
+            <div class="cuenta-marca"><span class="logo-icono">N</span><span>NEXORY</span></div>
+            <button type="button" id="cerrarCuenta" class="btn-icono" aria-label="Cerrar cuenta"><i class="bi bi-x-lg" aria-hidden="true"></i><span class="cuenta-cerrar-texto" aria-hidden="true">×</span></button>
+        </div>
+        <div class="cuenta-contenido">
+            <h2 id="cuentaTitulo">Mi cuenta</h2>
+            <p id="cuentaSubtitulo">Entrá a tu cuenta o creá una nueva.</p>
+            <div id="cuentaConexion" class="cuenta-estado" role="status">Comprobando conexión…</div>
+            <nav class="cuenta-tabs" id="cuentaTabs" aria-label="Acceso a la cuenta">
+                <button type="button" data-cuenta-vista="ingreso" aria-pressed="true">Iniciar sesión</button>
+                <button type="button" data-cuenta-vista="registro" aria-pressed="false">Registrarme</button>
+            </nav>
+            <form id="cuentaIngreso" class="cuenta-form" data-cuenta-form="ingreso">
+                <label for="ingresoEmail">Correo electrónico</label>
+                <input type="email" id="ingresoEmail" name="email" autocomplete="email" maxlength="254" required placeholder="tu@email.com">
+                <label for="ingresoClave">Contraseña</label>
+                <div class="cuenta-clave"><input type="password" id="ingresoClave" name="password" autocomplete="current-password" required><button type="button" data-ver-clave="ingresoClave" aria-label="Mostrar contraseña" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i><span>Ver</span></button></div>
+                <button class="cuenta-secundario cuenta-recuperar" type="button" data-cuenta-vista="recuperar">¿Olvidaste tu contraseña?</button>
+                <button type="submit" class="btn-primario" disabled>Iniciar sesión</button>
+            </form>
+            <form id="cuentaRegistro" class="cuenta-form" data-cuenta-form="registro" hidden>
+                <label for="registroNombre">Nombre</label>
+                <input id="registroNombre" name="nombre" autocomplete="given-name" maxlength="80" required placeholder="Tu nombre">
+                <label for="registroEmail">Correo electrónico</label>
+                <input type="email" id="registroEmail" name="email" autocomplete="email" maxlength="254" required placeholder="tu@email.com">
+                <label for="registroClave">Contraseña (mínimo 10 caracteres)</label>
+                <div class="cuenta-clave"><input type="password" id="registroClave" name="password" autocomplete="new-password" minlength="10" maxlength="128" required><button type="button" data-ver-clave="registroClave" aria-label="Mostrar contraseña" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i><span>Ver</span></button></div>
+                <label for="registroRepetir">Confirmar contraseña</label>
+                <input type="password" id="registroRepetir" name="repetir" autocomplete="new-password" minlength="10" maxlength="128" required>
+                <p class="cuenta-nota">Al registrarte, tu nombre y correo se guardan en el servicio de autenticación para gestionar el acceso. No se realizan compras ni cobros.</p>
+                <button type="submit" class="btn-primario" disabled>Crear cuenta</button>
+            </form>
+            <form id="cuentaRecuperar" class="cuenta-form" data-cuenta-form="recuperar" hidden>
+                <label for="recuperarEmail">Correo de tu cuenta</label>
+                <input type="email" id="recuperarEmail" name="email" autocomplete="email" required maxlength="254">
+                <p class="cuenta-nota">Si existe una cuenta con ese correo, recibirás las instrucciones para recuperar el acceso.</p>
+                <button type="submit" class="btn-primario" disabled>Enviar instrucciones</button>
+                <button type="button" class="cuenta-secundario" data-cuenta-vista="ingreso">Volver al inicio de sesión</button>
+            </form>
+            <form id="cuentaNuevaClave" class="cuenta-form" data-cuenta-form="nueva" hidden>
+                <label for="nuevaClave">Nueva contraseña (mínimo 10 caracteres)</label>
+                <input type="password" id="nuevaClave" name="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+                <label for="nuevaRepetir">Confirmar contraseña</label>
+                <input type="password" id="nuevaRepetir" name="repetir" autocomplete="new-password" minlength="10" maxlength="128" required>
+                <button type="submit" class="btn-primario" disabled>Actualizar contraseña</button>
+            </form>
+            <section id="cuentaPerfil" data-cuenta-form="perfil" hidden>
+                <div class="cuenta-perfil-card"><div class="cuenta-avatar" id="perfilInicial" aria-hidden="true">N</div><div><strong id="perfilNombre"></strong><p id="perfilEmail"></p></div></div>
+                <form id="formPerfil" class="cuenta-form">
+                    <label for="perfilEditarNombre">Nombre visible</label>
+                    <input id="perfilEditarNombre" name="nombre" autocomplete="given-name" maxlength="80" required>
+                    <button type="submit" class="btn-primario" disabled>Guardar cambios</button>
+                </form>
+                <p class="cuenta-nota">El carrito y los favoritos siguen guardándose en este navegador. Los pedidos son simulados y no están asociados a tu cuenta todavía.</p>
+                <button type="button" class="cuenta-secundario cuenta-salir" id="cuentaSalir">Cerrar sesión</button>
+            </section>
+            <p class="cuenta-mensaje" id="cuentaMensaje" role="status" aria-live="polite"></p>
+        </div>
     </dialog>
 
     <!-- Pie de página -->
@@ -724,6 +798,8 @@
                 <a href="#productos">Productos</a>
                 <a href="#categorias">Categorías</a>
                 <a href="#nosotros">Nosotros</a>
+                <button type="button" id="cuentaFooter" class="footer-pedidos">Mi cuenta</button>
+                <button type="button" id="verPedidos" class="footer-pedidos">Mis pedidos simulados</button>
 
             </div>
 
@@ -761,13 +837,8 @@
 
         </div>
 
-       </footer>
-
-    <!-- SweetAlert2 -->
+    </footer>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-    <!-- JavaScript principal -->
     <script type="module" src="./js/main.js"></script>
-
 </body>
 </html>

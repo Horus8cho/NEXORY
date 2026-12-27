@@ -1,4 +1,3 @@
-
 // ========================================
 // NEXORY - GESTIÓN DE PRODUCTOS
 // ========================================
@@ -145,6 +144,7 @@ export function mostrarNotificacion(
 ) {
 
     Swal.fire({
+        target: document.querySelector("dialog[open]") || document.body,
         toast: true,
         position: "top-end",
         icon: icono,
