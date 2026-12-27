@@ -2604,3 +2604,7 @@ dialog::backdrop {
 
 .admin-link {display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--violeta);border-radius:9px;margin:12px 0 7px;padding:12px;}
 .cuenta-form input::placeholder{color:#8791a4;opacity:1;}
+
+/* V6: procedencia visible de imágenes del catálogo. */
+.imagen-ilustracion{position:absolute;bottom:10px;left:10px;padding:5px 8px;background:#171925ed;color:#f2e5ff;border:1px solid #675391;border-radius:6px;font-size:.67rem;font-weight:600;z-index:2;}
+.imagen-credito{display:block;color:var(--gris);font-size:.72rem;overflow-wrap:anywhere;margin:5px 0;line-height:1.4;}

@@ -10,6 +10,14 @@
 const URL_DATOS = "./data/productos.json";
 export const escaparHtml = valor => String(valor ?? "").replace(/[&<>"']/g, signo => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[signo]);
 
+function resolverImagenCatalogo(ruta, origen) {
+    if (/^\.\/assets\/img\/productos\/[A-Za-z0-9_-]+\.webp$/.test(ruta)) return ruta;
+    if (/^storage:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/.test(ruta)) {
+        return origen + "/storage/v1/object/public/nexory-productos/" + ruta.slice(8);
+    }
+    return "";
+}
+
 async function obtenerCatalogoRemoto(datos) {
     const respuestaModo = await fetch("./data/catalogo.json", { cache: "no-store" });
     if (!respuestaModo.ok) throw new Error("Configuración del catálogo no disponible");
@@ -41,7 +49,7 @@ async function obtenerCatalogoRemoto(datos) {
         leer("nexory_ajustes?select=*&id=eq.1")
     ]);
     if (!Array.isArray(productos) || !Array.isArray(cupones) || ajustes.length !== 1) throw new Error("Datos inválidos");
-    return { ...datos, productos, cupones: cupones.map(cupon => ({ ...cupon, compraMinima: cupon.compra_minima })),
+    return { ...datos, productos: productos.map(p => ({ ...p, imagen: resolverImagenCatalogo(p.imagen, url.origin) })), cupones: cupones.map(cupon => ({ ...cupon, compraMinima: cupon.compra_minima })),
         configuracion: { ...datos.configuracion, costoEnvio: ajustes[0].costo_envio, envioGratisDesde: ajustes[0].envio_gratis_desde } };
 }
 const CLAVE_FAVORITOS = "nexoryFavoritos";
@@ -575,6 +583,7 @@ function crearTarjetaProducto(producto) {
                     alt="${escaparHtml(nombre)}"
                     loading="lazy"
                     data-imagen-producto>
+                ${producto.imagen_tipo === "ilustracion" ? '<span class="imagen-ilustracion">Ilustración original</span>' : ""}
 
                 <div class="imagen-provisional"
                     aria-hidden="true" hidden>
@@ -601,6 +610,7 @@ function crearTarjetaProducto(producto) {
                     ${escaparHtml(descripcion)}
                 </p>
 
+                ${producto.imagen_credito ? '<small class="imagen-credito">'+escaparHtml(producto.imagen_credito)+'</small>' : ""}
                 <div class="producto-precios">
 
                     <strong class="producto-precio">
@@ -1156,6 +1166,8 @@ export function mostrarDetallesProducto(id) {
         html: `
             <div class="detalles-producto">
 
+                ${producto.imagen_tipo === "ilustracion" ? "<p>Imagen: ilustración original (no fotografía).</p>" : ""}
+                ${producto.imagen_credito ? "<p>"+escaparHtml(producto.imagen_credito)+"</p>" : ""}
                 <p>
                     <strong>Marca:</strong>
                     ${escaparHtml(marca)}

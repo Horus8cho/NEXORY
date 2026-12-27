@@ -568,17 +568,33 @@ async function cargarPedidosCuenta() {
     if (!clienteVigente(id, revision)) return;
     estadoLista("listaPedidosCuenta", "Cargando pedidos simulados…");
     try {
-        const { data, error } = await clienteAuth.from("nexory_pedidos_demo")
-            .select("numero,detalle,created_at").eq("user_id", id).order("created_at", { ascending: false });
+        async function leerCuentaPaginada(tabla,columnas,orden) {
+            const filas=[];
+            for(let desde=0;;desde+=500) {
+                let query=clienteAuth.from(tabla).select(columnas).eq("user_id",id);
+                for(const [campo,asc] of orden)query=query.order(campo,{ascending:asc});
+                const {data,error}=await query.range(desde,desde+499);
+                if(error)throw error;
+                if(!clienteVigente(id,revision)||solicitud!==revisionPedidos)throw Error("Cuenta cambiada");
+                filas.push(...data);
+                if(data.length<500)return filas;
+            }
+        }
+        const [data,seguimiento] = await Promise.all([
+            leerCuentaPaginada("nexory_pedidos_demo","numero,detalle,created_at",[["created_at",false],["numero",true]]),
+            leerCuentaPaginada("nexory_seguimiento_demo","numero,estado,actualizado_at",[["numero",true]]).catch(()=>null)
+        ]);
         if (!clienteVigente(id, revision) || solicitud !== revisionPedidos) return;
-        if (error) throw error;
         if (!data.length) return estadoLista("listaPedidosCuenta", "Todavía no tenés compras simuladas en esta cuenta.");
         const lista = elemento("listaPedidosCuenta");
         lista.replaceChildren();
+        const nombresEstado={pendiente:"Pendiente",confirmado:"Confirmado",preparando:"Preparando",enviado:"Enviado",entregado:"Entregado",cancelado:"Cancelado"};
+        const porNumero=new Map((seguimiento||[]).map(x=>[x.numero,x.estado]));
         data.forEach(({ numero, detalle, created_at }) => {
             const tarjeta = nodoCliente("article", "", "cliente-item");
             tarjeta.append(nodoCliente("h4", numero), nodoCliente("p", new Date(created_at).toLocaleString("es-UY")),
                 nodoCliente("span", "Simulación", "cliente-demo"));
+            if(seguimiento)tarjeta.append(nodoCliente("p","Seguimiento de prueba: "+(nombresEstado[porNumero.get(numero)||"pendiente"]||"Pendiente")));
             if (Array.isArray(detalle?.productos)) detalle.productos.forEach(producto => {
                 if (producto && typeof producto.nombre === "string") tarjeta.append(nodoCliente("p", producto.nombre + " × " + String(producto.cantidad)));
             });

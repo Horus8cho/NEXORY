@@ -156,3 +156,71 @@ Referencias: https://supabase.com/docs/guides/database/postgres/row-level-securi
 - Los archivos JS y rutas se validan localmente y el dashboard se prueba con datos simulados; la migración y permisos deben verificarse contra tu Supabase. No hay pagos, automatización de compras a terceros ni despacho.
 
 Documentación de seguridad: https://supabase.com/docs/guides/database/functions y https://supabase.com/docs/guides/database/postgres/row-level-security.
+
+# V6 — Subida de imágenes a Supabase Storage
+
+## Instalación sin perder datos
+1. Conservá una copia de tu V5 y el archivo operativo data/auth.json. Si ya funciona V5 no vuelvas a ejecutar 001, 002 ni 003.
+2. En Supabase, SQL Editor > nueva consulta (+), pegá **todo** el archivo supabase/004_imagenes_storage.sql y ejecutalo. El aviso de DROP POLICY / DROP CONSTRAINT corresponde a la sustitución de políticas y de una restricción de imagen; no elimina filas, productos ni usuarios.
+3. En Storage verificá el bucket **nexory-productos**: público, tipo image/webp, límite 1 MiB. Las imágenes de productos se entregan por URL pública (cualquiera con el enlace puede verlas, incluso después de archivar). Solo administradores tienen permiso para subir/listar desde la app; no hay permisos de sobrescritura o borrado desde el navegador. No subas datos personales.
+4. Descomprimí V6 en una carpeta nueva. Copiá tu data/auth.json operativo de V5 a data/auth.json de V6. Abrí Live Server y actualizá con Ctrl + F5. Conservá la URL anterior si es posible. El panel sigue funcionando en modo V5 para productos locales si 004 aún no está listo; no permite nuevas subidas.
+5. Ingresá a Mi cuenta > Panel de administración > Productos.
+
+## Cómo añadir o reemplazar una imagen
+- Seleccioná Editar o Nuevo producto. En Imagen del producto, elegí un archivo propio/autorizado JPG, PNG o WebP (máximo 15 MB). Se genera una versión estática WebP reducida a como máximo 1200 px de lado y 1 MiB. Si el archivo tenía animación se conserva un único fotograma; no es un editor de animaciones.
+- Validamos la firma del archivo y el MIME en el navegador; el bucket limita tipo declarado y tamaño. Para producción, validar el contenido también desde un backend. Usá fotografías autorizadas del modelo exacto, no sustituciones. Para productos ficticios propios, seleccioná Ilustración original: el catálogo muestra esa indicación. No subas fotos de personas/documentos.
+- Completá la fuente/autor, permiso/licencia y, si la autorización lo requiere, un crédito público. Indicá expresamente que tenés derechos de uso comercial. La comprobación de permisos corresponde al administrador; el software no verifica licencias con terceros.
+- Revisá la miniatura y el tamaño. La imagen NO se sube hasta Guardar producto. Se usa un UUID nuevo por archivo, sin sobreescritura, y la procedencia se conserva en nexory_imagenes (solo admins). El dato público del catálogo contiene únicamente el identificador de la foto, tipo y crédito.
+- Si no elegís un archivo nuevo, se conserva la imagen actual. Las 50 fotos anteriores siguen en assets/img/productos/ con sus nombres y créditos originales, no se han subido de manera automática.
+- Una vez que se guarda la foto y el producto, volvés a la tienda y recargás. Aparece la imagen nueva y conserva el mismo ID de producto, precio, stock, historial, etc.
+- Si falla una subida o actualización, no se borra/reemplaza automáticamente la imagen anterior. Puede quedar un archivo sin asociar (Storage y la base no forman una sola transacción); revisá el catálogo y Storage antes de limpiar archivos desde el dashboard. Si la ficha ya está guardada, podés reintentar guardar el mismo producto con la misma imagen y procedencia. No borres archivos utilizados por productos. La app no incluye un borrado masivo.
+- No se puede almacenar una URL de otro dominio como imagen: solo ruta local válida o identificador de archivo de este bucket. Si querés corregir un crédito de una fotografía ya registrada, subí una versión nueva con los datos correctos.
+
+## Pruebas de aceptación
+- Abrí el panel con tu cuenta admin y seleccioná una imagen ficticia/apropiada para un producto de prueba. Verificá que la vista previa funcione sin subir nada; cancelá y asegurate de conservar la imagen previa.
+- Seleccioná de nuevo el archivo, completá fuente y licencia, guardá. Verificá el nuevo archivo WebP (1 MiB o menos), la fila de procedencia, el catálogo y el carrito. Prueba con un producto de prueba sin publicar primero; los bytes aun así son públicos por URL.
+- Abrí la URL de una imagen desde ventana incógnita: debe mostrarse. Como visitante y como cliente normal, verificá que el panel deniegue acceso y que la API de Storage deniegue subidas/listado; que tampoco se puedan leer las fichas privadas.
+- Probá un archivo no permitido, una imagen grande, cancelación, una falla de red y una edición que conserva la foto.
+- No se cambia la lógica de pedidos simulados ni los datos existentes. Las modificaciones de proveedores por producto, clientes y exportaciones quedan para próximos pasos. No se conectan pagos ni APIs de distribuidoras.
+
+Referencias de Storage: https://supabase.com/docs/guides/storage/buckets/fundamentals ; https://supabase.com/docs/guides/storage/security/access-control ; https://supabase.com/docs/guides/storage/buckets/creating-buckets.
+
+# V7 — Cotizaciones de múltiples distribuidoras
+
+## Actualizar desde V6
+1. Hacer una copia de seguridad de la carpeta V6 y de `data/auth.json`. El ZIP no contiene auth.json, solo auth.example.json. No sustituir credenciales ni agregar claves privadas al frontend.
+2. Copiar los archivos del ZIP sobre la carpeta actual. No eliminar imágenes locales propias ni otros archivos personalizados.
+3. En Supabase, abrir SQL Editor, una consulta nueva, pegar **solo** `supabase/005_cotizaciones_proveedores.sql` completo y ejecutar Run. No repetir las migraciones anteriores. Se importan como referencias los costos que ya tenían distribuidora asignada; no se sobrescriben cotizaciones existentes.
+4. Abrir /admin/ con Live Server, Ctrl+F5 e ingresar con una cuenta administradora.
+
+## Flujo
+- Distribuidoras: registrar el contacto (por ejemplo, Unicom en contacto mientras no haya autorización) y otro proveedor si corresponde.
+- Productos > Cotizaciones o menú Cotizaciones: elegir producto, añadir una cotización por distribuidora, guardar. Costo y stock vacíos significan desconocido. Confirmar solo si se recibió una cotización con fecha y costo. Inactivar referencias antiguas; no se borran.
+- Comparar costos en la misma moneda y base impositiva; los mínimos incluyen referencias no confirmadas, pero excluyen cotizaciones/proveedores inactivos. Revisar vigencia, stock y condiciones manualmente. No se aplica tipo de cambio USD/UYU.
+- "Usar en costos" aparece solo para cotizaciones confirmadas en UYU de proveedores autorizados. Copia datos al formulario V5 (sin modificar el umbral de stock). Revisar y guardar de manera explícita. No modifica precios de venta ni stock público.
+- Productos > Exportar inventario CSV y Cotizaciones > Exportar cotizaciones CSV: exporta todo el conjunto cargado, no solo el filtro actual. UTF-8 BOM, separador punto y coma, sin datos de clientes. Los CSV contienen información privada comercial; no publicar. En Excel, importar desde Datos > Desde texto/CSV, seleccionando UTF-8 y punto y coma; columnas SKU como texto.
+- La tabla nueva tiene RLS y permisos explícitos: solo administradores pueden leer, insertar y actualizar cotizaciones. No hay permisos de borrado para clientes web.
+
+## Pruebas de instalación
+- Usar distribuidoras ficticias y un producto archivado; agregar dos cotizaciones UYU de referencia y verificar el menor costo. Añadir una USD en otro proveedor y verificar que no se compare con pesos.
+- Probar stock informado 0 y costo vacío. Guardar una cotización confirmada solo con fecha y costo. Editar e inactivar una oferta. Recargar y comprobar persistencia.
+- Verificar que el catálogo público, fotos, stock, precio, carrito y pedidos demo no cambiaron.
+- Probar exportación y comprobar que un usuario no administrador no pueda ingresar ni consultar la tabla nueva.
+- Las cotizaciones son datos introducidos manualmente; no hay integración con proveedores, compras reales, pagos ni despacho automático. Antes de habilitar comercio real se requiere resolver condiciones de reventa, acuerdos, impuestos, pagos y checkout de servidor.
+
+# V8 — Clientes, seguimiento de pedidos e identificación de administradores
+
+Actualizar desde V7: respaldar carpeta local y conservar data/auth.json; copiar el ZIP sobre el proyecto (no borrar imágenes propias). Abrir SQL Editor de Supabase y ejecutar solo supabase/006_clientes_y_seguimiento.sql, entero, después de 005. No repetir otros SQL ni volver a conceder permisos: se conservan ambas cuentas de administrador. Ctrl+F5 en tienda y /admin/.
+
+- Clientes muestra las cuentas registradas, el correo, fecha, confirmación, rol actual y cantidad de simulaciones. El RPC de lectura comprueba autorización dentro de la base y devuelve exclusivamente esos datos de identificación (no contraseñas, dirección, teléfono ni tokens). La lista se carga paginada.
+- Pedidos permite buscar por número, correo o UID y filtrar por seguimiento de prueba. Se mantiene la revisión interna existente (pendiente/revisado/archivado).
+- Seguimiento independiente: pendiente, confirmado, preparando, enviado, entregado, cancelado. Son estados **simulados**, modificables para practicar; no representan transacciones. El cliente puede consultar el estado de su propia simulación desde Mi cuenta > Pedidos > Actualizar. No puede modificarlo. La alerta de pendientes es un indicador al cargar/actualizar el panel, no una notificación por correo ni en tiempo real.
+- El historial de seguimiento se registra atómicamente con el cambio y muestra el correo actual de la cuenta que modificó el estado si sigue existiendo; cuando no es posible resolverlo, se muestra un identificador abreviado. El historial de inventario anterior también usa el actor_id existente. No se almacenan contraseñas ni snapshots de correos en auditoría.
+- Ambos administradores conservan los mismos permisos. No se añadieron roles secundarios ni panel de administración de permisos.
+- No se usa el total enviado por el cliente para ningún cobro, cálculo de ventas real o pedido comercial. No hay cambios en precios, stock, compras, proveedores ni despachos por guardar seguimiento.
+
+Prueba: desde una cuenta normal crear simulación, ingresar como administrador, buscar el usuario y abrir sus pedidos, guardar "Preparando", verificar en historial el correo del administrador. Entrar como cliente y refrescar Mis pedidos, debe aparecer el seguimiento de prueba. Repetir con la segunda cuenta administradora. Confirmar que otro cliente no pueda ver la simulación, editar seguimiento ni obtener el registro de clientes. Verificar que stock, precio, fotos y cotizaciones anteriores se mantienen. Un cliente normal no debe tener acceso a /admin/. Para comprobar permisos en el entorno real, usar cuentas de prueba, nunca claves privilegiadas en navegador.
+
+## V8.1 — Nombre visible de administradores
+Actualizar sobre V8 conservando data/auth.json y archivos propios. Ejecutar solamente supabase/007_nombres_administradores.sql en SQL Editor; no modifica permisos, pedidos ni usuarios existentes. Refrescar /admin/ (Ctrl+F5). Entrar a Configuración > Mi perfil de administrador > Guardar mi nombre. Cada administrador debe guardar su propio nombre desde su cuenta. Volver al historial: las filas anteriores con su actor_id se resuelven con el nombre actual de la cuenta, seguido de Administrador. El nombre también aparece en el encabezado y el registro de clientes. No es una firma inmutable: los cambios de nombre se reflejan retrospectivamente y si se retira el permiso se elimina el perfil asociado; el historial original conserva el UUID. Si falta un perfil, se conserva el correo/ID como respaldo. La tabla es privada con RLS: solo administradores leen perfiles y cada cuenta solo crea/edita el suyo. No otorga roles.
+Si el listado Clientes V8 está vacío o muestra un error, comprobar por separado que 006_clientes_y_seguimiento.sql se ejecutó correctamente. Los nombres V8.1 no dependen de esa consulta.
