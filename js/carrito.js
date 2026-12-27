@@ -1,6 +1,6 @@
 // Carrito y circuito de compra simulado.
 import { obtenerProductoPorId, obtenerBaseDatos, calcularPrecioFinal,
-    formatearPrecio, mostrarNotificacion } from "./productos.js";
+    formatearPrecio, mostrarNotificacion, escaparHtml } from "./productos.js";
 
 const CLAVE_CARRITO = "nexoryCarrito";
 const CLAVE_CUPON = "nexoryCupon";
@@ -32,6 +32,9 @@ let carrito = Array.isArray(carritoGuardado) ? carritoGuardado : [];
 const cuponGuardado = leerStorage(CLAVE_CUPON, "");
 let codigoCupon = typeof cuponGuardado === "string" ? cuponGuardado : cuponGuardado?.codigo || "";
 let compraEnCurso = false;
+// Las simulaciones firmadas se guardan en su propia cuenta, sin datos de envío.
+let accesoPedidos = null;
+export function configurarPedidosCuenta(acceso) { accesoPedidos = acceso; }
 
 function guardarCarrito() {
     const carritoGuardado = guardarStorage(CLAVE_CARRITO, carrito);
@@ -90,7 +93,7 @@ function actualizarTotales() {
         : codigoCupon ? "El cupón ya no cumple la compra mínima." : "";
     elemento("detalleCheckout").innerHTML = `
         <div class="checkout-productos">${items.map(({ producto, cantidad, precioUnitario }) => `
-            <div class="resumen-fila"><span>${cantidad} × ${producto.nombre}</span>
+            <div class="resumen-fila"><span>${cantidad} × ${escaparHtml(producto.nombre)}</span>
             <strong>${formatearPrecio(cantidad * precioUnitario)}</strong></div>`).join("")}</div>
         <div class="resumen-fila"><span>Subtotal</span><strong>${formatearPrecio(subtotal)}</strong></div>
         <div class="resumen-fila"><span>Descuento por cupón</span><strong>-${formatearPrecio(descuento)}</strong></div>
@@ -104,9 +107,9 @@ function renderizarCarrito() {
     elemento("resumenCarrito").hidden = items.length === 0;
     elemento("contenedorCarrito").innerHTML = items.map(({ producto, cantidad, precioUnitario }) => `
         <article class="carrito-item">
-            <div class="carrito-item-imagen"><img src="${producto.imagen}" alt="${producto.nombre}"></div>
+            <div class="carrito-item-imagen"><img src="${escaparHtml(producto.imagen)}" alt="${escaparHtml(producto.nombre)}"></div>
             <div class="carrito-item-info">
-                <h3>${producto.nombre}</h3>
+                <h3>${escaparHtml(producto.nombre)}</h3>
                 <p class="carrito-item-precio">${formatearPrecio(precioUnitario * cantidad)}</p>
                 <div class="control-cantidad">
                     <button type="button" data-accion="restar" data-id="${producto.id}" aria-label="Restar unidad" ${cantidad <= 1 ? "disabled" : ""}>−</button>
@@ -114,7 +117,7 @@ function renderizarCarrito() {
                     <button type="button" data-accion="sumar" data-id="${producto.id}" aria-label="Sumar unidad" ${cantidad >= producto.stock ? "disabled" : ""}>+</button>
                 </div>
             </div>
-            <button type="button" class="btn-eliminar" data-accion="eliminar" data-id="${producto.id}" aria-label="Eliminar ${producto.nombre}"><i class="bi bi-trash3"></i></button>
+            <button type="button" class="btn-eliminar" data-accion="eliminar" data-id="${producto.id}" aria-label="Eliminar ${escaparHtml(producto.nombre)}"><i class="bi bi-trash3"></i></button>
         </article>`).join("");
     elemento("contenedorCarrito").querySelectorAll("img").forEach(imagen => {
         const reemplazar = () => {
@@ -241,6 +244,7 @@ async function confirmarCompra(evento) {
         mostrarNotificacion("Completá todos los datos con información ficticia válida.", "warning");
         return;
     }
+    const acceso = accesoPedidos;
     compraEnCurso = true;
     const boton = formulario.querySelector('button[type="submit"]');
     boton.disabled = true;
@@ -251,6 +255,7 @@ async function confirmarCompra(evento) {
             showCancelButton: true, confirmButtonText: "Confirmar pedido", cancelButtonText: "Volver"
         });
         if (!resultado.isConfirmed) return;
+        if (acceso !== accesoPedidos) { mostrarNotificacion("La cuenta cambió. Volvé a confirmar el pedido.", "warning"); return; }
         const pedido = {
             numero: "NX-" + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36)).slice(0, 12).toUpperCase(),
             fecha: new Date().toISOString(),
@@ -263,11 +268,13 @@ async function confirmarCompra(evento) {
             metodoPago: elemento("metodoPago").selectedOptions[0].textContent.trim()
         };
         // Se conserva el pedido, no los datos personales del formulario.
-        const pedidos = leerPedidos();
-        pedidos.unshift(pedido);
-        if (!guardarStorage(CLAVE_PEDIDOS, pedidos)) {
-            await Swal.fire({ target: checkout, icon: "error", title: "No se pudo guardar el pedido", text: "Tu carrito se mantiene para reintentar." });
-            return;
+        if (acceso) {
+            await acceso.guardar(pedido);
+            if (acceso !== accesoPedidos) return;
+        } else {
+            const pedidos = leerPedidos();
+            pedidos.unshift(pedido);
+            if (!guardarStorage(CLAVE_PEDIDOS, pedidos)) throw new Error("No se pudo guardar");
         }
         carrito = [];
         actualizarCarrito();
@@ -278,6 +285,8 @@ async function confirmarCompra(evento) {
             text: `Pedido ${pedido.numero} · Total: ${formatearPrecio(total)} UYU. Operación simulada, sin cobros reales.`,
             confirmButtonText: "Seguir comprando"
         });
+    } catch {
+        await Swal.fire({ target: checkout, icon: "error", title: "No se pudo confirmar el guardado", text: "Tu carrito se mantiene. Revisá Mis pedidos antes de reintentar una simulación." });
     } finally {
         compraEnCurso = false;
         boton.disabled = false;
@@ -304,6 +313,7 @@ function crearHistorial(pedidos) {
 }
 
 async function mostrarPedidos() {
+    if (accesoPedidos) { accesoPedidos.abrir(); return; }
     const pedidos = leerPedidos();
     if (!pedidos.length) {
         await Swal.fire({ icon: "info", title: "Sin pedidos", text: "Tus compras simuladas aparecerán aquí." });

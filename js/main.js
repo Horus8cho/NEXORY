@@ -1,7 +1,8 @@
 import { cargarProductos, aplicarFiltros, seleccionarCategoria, limpiarFiltros,
     mostrarMasProductos, alternarFavorito, alternarFiltroFavoritos,
-    alternarFiltroOfertas, mostrarDetallesProducto, obtenerBaseDatos } from "./productos.js";
-import { inicializarCarrito, agregarAlCarrito, sincronizarCarrito } from "./carrito.js";
+    alternarFiltroOfertas, mostrarDetallesProducto, obtenerBaseDatos, obtenerProductoPorId, formatearPrecio, calcularPrecioFinal,
+    configurarFavoritosCuenta, sincronizarFavoritosCuenta, obtenerFavoritosCuenta } from "./productos.js";
+import { inicializarCarrito, agregarAlCarrito, sincronizarCarrito, configurarPedidosCuenta } from "./carrito.js";
 
 const elemento = id => document.getElementById(id);
 const menu = elemento("navegacion");
@@ -104,11 +105,14 @@ function limpiarClaves() {
 }
 
 function actualizarPerfil() {
-    const nombre = String(usuarioActual?.user_metadata?.nombre || "Cliente");
+    const { nombre: nombreGuardado = "", apellido = "", telefono = "" } = usuarioActual?.user_metadata || {};
+    const nombre = [nombreGuardado, apellido].filter(Boolean).join(" ") || "Cliente";
     elemento("perfilNombre").textContent = nombre;
     elemento("perfilEmail").textContent = usuarioActual?.email || "";
     elemento("perfilInicial").textContent = Array.from(nombre.trim())[0]?.toUpperCase() || "N";
-    elemento("perfilEditarNombre").value = usuarioActual?.user_metadata?.nombre || "";
+    elemento("perfilEditarNombre").value = nombreGuardado;
+    elemento("perfilApellido").value = apellido;
+    elemento("perfilTelefono").value = telefono;
 }
 
 function mostrarVistaCuenta(vista, limpiarMensaje = true) {
@@ -140,14 +144,28 @@ function mostrarVistaCuenta(vista, limpiarMensaje = true) {
 function abrirCuenta() {
     mostrarVistaCuenta(usuarioActual ? "perfil" : "ingreso");
     if (!cuentaPanel.open) cuentaPanel.showModal();
+    if (usuarioActual && !recuperandoClave) mostrarTabCliente("perfil");
 }
 
+let revisionAdmin = 0;
 function aplicarSesion(sesion) {
+    const anterior = usuarioActual?.id || null;
     usuarioActual = sesion?.user || null;
+    cambiarCliente(recuperandoClave ? null : usuarioActual?.id || null);
+    const solicitudAdmin = ++revisionAdmin;
+    const adminId = usuarioActual?.id;
+    elemento("enlaceAdmin").hidden = true;
+    if (adminId && !recuperandoClave) setTimeout(async () => {
+        try {
+            const { data, error } = await clienteAuth.from("nexory_admins").select("user_id").eq("user_id", adminId).maybeSingle();
+            if (solicitudAdmin === revisionAdmin && usuarioActual?.id === adminId && !recuperandoClave)
+                elemento("enlaceAdmin").hidden = Boolean(error || !data);
+        } catch { /* El enlace permanece oculto. */ }
+    }, 0);
     elemento("cuentaIndicador").hidden = !usuarioActual;
     elemento("btnCuenta").classList.toggle("activo", Boolean(usuarioActual));
     elemento("btnCuenta").setAttribute("aria-label", usuarioActual ? "Mi cuenta, sesión iniciada" : "Mi cuenta");
-    if (cuentaPanel.open && !cuentaOcupada) {
+    if (cuentaPanel.open && !cuentaOcupada && anterior !== (usuarioActual?.id || null)) {
         mostrarVistaCuenta(usuarioActual ? "perfil" : "ingreso", false);
     }
 }
@@ -310,17 +328,23 @@ function configurarCuenta() {
             const { error } = await clienteAuth.auth.updateUser({ password });
             if (error) throw error;
             recuperandoClave = false;
+            cambiarCliente(usuarioActual?.id || null);
             mostrarVistaCuenta("perfil");
             mensajeCuenta("Contraseña actualizada correctamente.", "exito");
         });
     });
     elemento("formPerfil").addEventListener("submit", evento => {
         evento.preventDefault();
-        const nombre = String(new FormData(evento.currentTarget).get("nombre")).trim();
+        const campos = new FormData(evento.currentTarget);
+        const nombre = String(campos.get("nombre")).trim();
+        const apellido = String(campos.get("apellido")).trim();
+        const telefono = String(campos.get("telefono")).trim();
+        const id = usuarioActual?.id;
         if (!nombre || !usuarioActual) return mensajeCuenta("Ingresá un nombre válido.", "error");
         operarCuenta(async () => {
-            const { data, error } = await clienteAuth.auth.updateUser({ data: { nombre } });
+            const { data, error } = await clienteAuth.auth.updateUser({ data: { nombre, apellido, telefono } });
             if (error) throw error;
+            if (usuarioActual?.id !== id) return;
             usuarioActual = data.user;
             actualizarPerfil();
             mensajeCuenta("Cambios guardados.", "exito");
@@ -338,4 +362,255 @@ function configurarCuenta() {
     conectarCuenta();
 }
 
+// Datos de cuenta privados: cada petición se limita al usuario activo.
+let idCliente = null;
+let revisionCliente = 0;
+let tabCliente = "perfil";
+let direccionEditada = null;
+let revisionDirecciones = 0;
+let revisionPedidos = 0;
+
+function clienteVigente(id, revision = revisionCliente) {
+    return Boolean(id && idCliente === id && usuarioActual?.id === id && revision === revisionCliente && !recuperandoClave);
+}
+
+function cambiarCliente(id) {
+    if (id === idCliente) return;
+    idCliente = id;
+    const revision = ++revisionCliente;
+    cerrarFormDireccion();
+    ["listaDirecciones", "listaFavoritosCuenta", "listaPedidosCuenta"].forEach(clave => elemento(clave).replaceChildren());
+    elemento("formPerfil").reset();
+    actualizarPerfil();
+    mostrarTabCliente("perfil", false);
+    if (!id) {
+        configurarFavoritosCuenta(null);
+        configurarPedidosCuenta(null);
+        return;
+    }
+    const cliente = clienteAuth;
+    const verificar = () => {
+        if (!clienteVigente(id, revision)) throw new Error("Cuenta cambiada");
+    };
+    configurarFavoritosCuenta({
+        leer: async () => {
+            verificar();
+            const { data, error } = await cliente.from("nexory_favoritos").select("producto_id").eq("user_id", id);
+            if (error) throw error;
+            verificar();
+            return data.map(({ producto_id }) => producto_id);
+        },
+        cambiar: async (producto_id, agregar) => {
+            verificar();
+            const tabla = cliente.from("nexory_favoritos");
+            const { error } = await (agregar
+                ? tabla.insert({ user_id: id, producto_id })
+                : tabla.delete().eq("user_id", id).eq("producto_id", producto_id));
+            if (error && !(agregar && error.code === "23505")) throw error;
+            verificar();
+        }
+    });
+    configurarPedidosCuenta({
+        guardar: async pedido => {
+            verificar();
+            const { error } = await cliente.from("nexory_pedidos_demo").insert({ user_id: id, numero: pedido.numero, detalle: pedido });
+            if (error) throw error;
+            verificar();
+        },
+        abrir: () => { verificar(); abrirCuenta(); mostrarTabCliente("pedidos"); }
+    });
+    // No realizar peticiones dentro del callback de cambio de sesión de Auth.
+    setTimeout(() => { if (clienteVigente(id, revision)) sincronizarFavoritosCuenta(); }, 0);
+}
+
+function mostrarTabCliente(tab, cargar = true) {
+    tabCliente = tab;
+    cuentaPanel.querySelectorAll("[data-cliente-tab]").forEach(boton =>
+        boton.setAttribute("aria-pressed", String(boton.dataset.clienteTab === tab)));
+    cuentaPanel.querySelectorAll("[data-cliente-seccion]").forEach(seccion =>
+        seccion.hidden = seccion.dataset.clienteSeccion !== tab);
+    if (!cargar || !clienteVigente(idCliente)) return;
+    mensajeCuenta();
+    if (tab === "direcciones") cargarDirecciones();
+    if (tab === "favoritos") { renderFavoritosCuenta(); sincronizarFavoritosCuenta(); }
+    if (tab === "pedidos") cargarPedidosCuenta();
+}
+
+function nodoCliente(etiqueta, texto, clase) {
+    const nodo = document.createElement(etiqueta);
+    nodo.textContent = texto;
+    if (clase) nodo.className = clase;
+    return nodo;
+}
+
+function estadoLista(id, texto) {
+    elemento(id).replaceChildren(nodoCliente("p", texto, "cliente-estado"));
+}
+
+function botonCliente(texto, accion, eliminar = false) {
+    const boton = nodoCliente("button", texto, "cuenta-secundario" + (eliminar ? " cliente-eliminar" : ""));
+    boton.type = "button";
+    boton.addEventListener("click", accion);
+    return boton;
+}
+
+function cerrarFormDireccion() {
+    direccionEditada = null;
+    elemento("formDireccion").reset();
+    elemento("formDireccion").hidden = true;
+}
+
+function abrirFormDireccion(direccion = null) {
+    if (!clienteVigente(idCliente) || cuentaOcupada) return;
+    const departamentos = obtenerBaseDatos()?.departamentos;
+    if (!departamentos?.length) return mensajeCuenta("Esperá a que cargue el catálogo e intentá de nuevo.", "error");
+    const formulario = elemento("formDireccion");
+    cerrarFormDireccion();
+    const selector = elemento("dirDepartamento");
+    selector.replaceChildren(new Option("Seleccioná (ej.: Canelones)", ""), ...departamentos.map(nombre => new Option(nombre, nombre)));
+    direccionEditada = direccion?.id || null;
+    ["alias", "destinatario", "calle", "localidad", "departamento", "codigo_postal"].forEach(campo => {
+        formulario.elements.namedItem(campo).value = direccion?.[campo] || "";
+    });
+    elemento("direccionTitulo").textContent = direccion ? "Editar dirección" : "Nueva dirección";
+    formulario.hidden = false;
+    elemento("dirAlias").focus();
+}
+
+async function cargarDirecciones() {
+    const id = idCliente, revision = revisionCliente, solicitud = ++revisionDirecciones;
+    if (!clienteVigente(id, revision)) return;
+    estadoLista("listaDirecciones", "Cargando direcciones…");
+    try {
+        const { data, error } = await clienteAuth.from("nexory_direcciones")
+            .select("id,alias,destinatario,calle,localidad,departamento,codigo_postal")
+            .eq("user_id", id).order("created_at", { ascending: false });
+        if (!clienteVigente(id, revision) || solicitud !== revisionDirecciones) return;
+        if (error) throw error;
+        if (!data.length) return estadoLista("listaDirecciones", "Todavía no guardaste ninguna dirección.");
+        const lista = elemento("listaDirecciones");
+        lista.replaceChildren();
+        data.forEach(direccion => {
+            const tarjeta = nodoCliente("article", "", "cliente-item");
+            const acciones = nodoCliente("div", "", "cliente-acciones");
+            acciones.append(botonCliente("Editar", () => abrirFormDireccion(direccion)),
+                botonCliente("Eliminar", () => eliminarDireccion(direccion.id), true));
+            tarjeta.append(nodoCliente("h4", direccion.alias), nodoCliente("p", direccion.destinatario),
+                nodoCliente("p", direccion.calle), nodoCliente("p", [direccion.localidad, direccion.departamento, direccion.codigo_postal].filter(Boolean).join(" · ")), acciones);
+            lista.append(tarjeta);
+        });
+    } catch {
+        if (clienteVigente(id, revision) && solicitud === revisionDirecciones) estadoLista("listaDirecciones", "No se pudieron cargar. Revisá la configuración y volvé a seleccionar Direcciones.");
+    }
+}
+
+function guardarDireccion(evento) {
+    evento.preventDefault();
+    const id = idCliente, revision = revisionCliente, editada = direccionEditada;
+    if (!clienteVigente(id, revision)) return;
+    const datos = Object.fromEntries([...new FormData(evento.currentTarget)].map(([campo, valor]) => [campo, String(valor).trim()]));
+    if (!datos.alias || datos.destinatario.length < 2 || datos.calle.length < 3 || datos.localidad.length < 2 || !obtenerBaseDatos()?.departamentos.includes(datos.departamento)) {
+        return mensajeCuenta("Completá correctamente los campos de la dirección.", "error");
+    }
+    operarCuenta(async () => {
+        if (!clienteVigente(id, revision)) return;
+        const tabla = clienteAuth.from("nexory_direcciones");
+        const { error } = await (editada
+            ? tabla.update(datos).eq("user_id", id).eq("id", editada)
+            : tabla.insert({ ...datos, user_id: id })).select("id").single();
+        if (error) throw error;
+        if (!clienteVigente(id, revision)) return;
+        cerrarFormDireccion();
+        mensajeCuenta("Dirección guardada.", "exito");
+        await cargarDirecciones();
+    });
+}
+
+async function eliminarDireccion(direccionId) {
+    const id = idCliente, revision = revisionCliente;
+    if (!clienteVigente(id, revision) || cuentaOcupada) return;
+    const resultado = await Swal.fire({ target: cuentaPanel, title: "¿Eliminar dirección?", icon: "question",
+        showCancelButton: true, confirmButtonText: "Eliminar", cancelButtonText: "Cancelar" });
+    if (!resultado.isConfirmed || !clienteVigente(id, revision)) return;
+    operarCuenta(async () => {
+        const { error } = await clienteAuth.from("nexory_direcciones").delete().eq("user_id", id).eq("id", direccionId);
+        if (error) throw error;
+        if (!clienteVigente(id, revision)) return;
+        cerrarFormDireccion();
+        mensajeCuenta("Dirección eliminada.", "exito");
+        await cargarDirecciones();
+    });
+}
+
+function renderFavoritosCuenta() {
+    if (!clienteVigente(idCliente)) return;
+    const { ids, ocupado, cargado } = obtenerFavoritosCuenta();
+    if (ocupado) return estadoLista("listaFavoritosCuenta", "Sincronizando favoritos…");
+    if (!cargado) return estadoLista("listaFavoritosCuenta", "No se cargaron los favoritos. Presioná Actualizar.");
+    if (!ids.length) return estadoLista("listaFavoritosCuenta", "Todavía no tenés favoritos en esta cuenta.");
+    if (!obtenerBaseDatos()) return estadoLista("listaFavoritosCuenta", "Esperando el catálogo…");
+    const lista = elemento("listaFavoritosCuenta");
+    lista.replaceChildren();
+    ids.forEach(id => {
+        const producto = obtenerProductoPorId(id);
+        const tarjeta = nodoCliente("article", "", "cliente-item");
+        tarjeta.append(nodoCliente("h4", producto?.nombre || "Producto no disponible"));
+        if (producto) {
+            tarjeta.append(nodoCliente("p", formatearPrecio(calcularPrecioFinal(producto)) + " UYU"),
+                botonCliente("Quitar de favoritos", () => alternarFavorito(id), true));
+        }
+        lista.append(tarjeta);
+    });
+}
+
+async function cargarPedidosCuenta() {
+    const id = idCliente, revision = revisionCliente, solicitud = ++revisionPedidos;
+    if (!clienteVigente(id, revision)) return;
+    estadoLista("listaPedidosCuenta", "Cargando pedidos simulados…");
+    try {
+        const { data, error } = await clienteAuth.from("nexory_pedidos_demo")
+            .select("numero,detalle,created_at").eq("user_id", id).order("created_at", { ascending: false });
+        if (!clienteVigente(id, revision) || solicitud !== revisionPedidos) return;
+        if (error) throw error;
+        if (!data.length) return estadoLista("listaPedidosCuenta", "Todavía no tenés compras simuladas en esta cuenta.");
+        const lista = elemento("listaPedidosCuenta");
+        lista.replaceChildren();
+        data.forEach(({ numero, detalle, created_at }) => {
+            const tarjeta = nodoCliente("article", "", "cliente-item");
+            tarjeta.append(nodoCliente("h4", numero), nodoCliente("p", new Date(created_at).toLocaleString("es-UY")),
+                nodoCliente("span", "Simulación", "cliente-demo"));
+            if (Array.isArray(detalle?.productos)) detalle.productos.forEach(producto => {
+                if (producto && typeof producto.nombre === "string") tarjeta.append(nodoCliente("p", producto.nombre + " × " + String(producto.cantidad)));
+            });
+            if (Number.isFinite(detalle?.total)) tarjeta.append(nodoCliente("h4", "Total: " + formatearPrecio(detalle.total) + " UYU"));
+            lista.append(tarjeta);
+        });
+    } catch {
+        if (clienteVigente(id, revision) && solicitud === revisionPedidos) estadoLista("listaPedidosCuenta", "No se pudieron cargar los pedidos. Presioná Actualizar.");
+    }
+}
+
+function configurarPanelCliente() {
+    cuentaPanel.querySelectorAll("[data-cliente-tab]").forEach(boton =>
+        boton.addEventListener("click", () => { if (!cuentaOcupada) mostrarTabCliente(boton.dataset.clienteTab); }));
+    elemento("nuevaDireccion").addEventListener("click", () => abrirFormDireccion());
+    elemento("cancelarDireccion").addEventListener("click", cerrarFormDireccion);
+    elemento("formDireccion").addEventListener("submit", guardarDireccion);
+    elemento("refrescarFavoritos").addEventListener("click", sincronizarFavoritosCuenta);
+    elemento("refrescarPedidos").addEventListener("click", cargarPedidosCuenta);
+    elemento("irFavoritos").addEventListener("click", () => {
+        cuentaPanel.close(); elemento("productos").scrollIntoView({ block: "start" });
+    });
+    document.addEventListener("nexory:favoritos", renderFavoritosCuenta);
+    elemento("cambiarClaveCuenta").addEventListener("click", () => {
+        if (!clienteVigente(idCliente) || !usuarioActual.email) return;
+        operarCuenta(async () => {
+            const { error } = await clienteAuth.auth.resetPasswordForEmail(usuarioActual.email, { redirectTo: paginaDeRetorno() });
+            if (error) throw error;
+            mensajeCuenta("Revisá tu correo para cambiar la contraseña.", "exito");
+        });
+    });
+}
+
+configurarPanelCliente();
 configurarCuenta();

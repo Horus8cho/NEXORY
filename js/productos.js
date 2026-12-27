@@ -8,6 +8,42 @@
 // ========================================
 
 const URL_DATOS = "./data/productos.json";
+export const escaparHtml = valor => String(valor ?? "").replace(/[&<>"']/g, signo => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[signo]);
+
+async function obtenerCatalogoRemoto(datos) {
+    const respuestaModo = await fetch("./data/catalogo.json", { cache: "no-store" });
+    if (!respuestaModo.ok) throw new Error("Configuración del catálogo no disponible");
+    const { fuente } = await respuestaModo.json();
+    if (fuente === "local") return datos;
+    if (fuente !== "supabase") throw new Error("Fuente inválida");
+    const respuestaAuth = await fetch("./data/auth.json", { cache: "no-store" });
+    if (!respuestaAuth.ok) throw new Error("Falta configuración de Supabase");
+    const { supabaseUrl, supabasePublishableKey } = await respuestaAuth.json();
+    const url = new URL(supabaseUrl);
+    if (url.protocol !== "https:" || !url.hostname.endsWith(".supabase.co") || !supabasePublishableKey?.startsWith("sb_publishable_")) throw new Error("Configuración inválida");
+    const leer = async ruta => {
+        const respuesta = await fetch(url.origin + "/rest/v1/" + ruta, { headers: { apikey: supabasePublishableKey }, cache: "no-store" });
+        if (!respuesta.ok) throw new Error("Error de catálogo remoto");
+        return respuesta.json();
+    };
+    const leerPaginado = async ruta => {
+        const resultados = [];
+        for (let offset = 0;; offset += 500) {
+            const pagina = await leer(ruta + "&limit=500&offset=" + offset);
+            if (!Array.isArray(pagina)) throw new Error("Respuesta inválida");
+            resultados.push(...pagina);
+            if (pagina.length < 500) return resultados;
+        }
+    };
+    const [productos, cupones, ajustes] = await Promise.all([
+        leerPaginado("nexory_productos?select=*&activo=eq.true&order=id.asc"),
+        leerPaginado("nexory_cupones?select=*&activo=eq.true&order=codigo.asc"),
+        leer("nexory_ajustes?select=*&id=eq.1")
+    ]);
+    if (!Array.isArray(productos) || !Array.isArray(cupones) || ajustes.length !== 1) throw new Error("Datos inválidos");
+    return { ...datos, productos, cupones: cupones.map(cupon => ({ ...cupon, compraMinima: cupon.compra_minima })),
+        configuracion: { ...datos.configuracion, costoEnvio: ajustes[0].costo_envio, envioGratisDesde: ajustes[0].envio_gratis_desde } };
+}
 const CLAVE_FAVORITOS = "nexoryFavoritos";
 
 let baseDatos = null;
@@ -185,7 +221,7 @@ export async function cargarProductos() {
 
         }
 
-        const datos = await respuesta.json();
+        const datos = await obtenerCatalogoRemoto(await respuesta.json());
 
         if (
             !Array.isArray(datos.productos) ||
@@ -211,7 +247,7 @@ export async function cargarProductos() {
 
         cantidadVisible = productosPorPagina;
 
-        favoritos = favoritos.filter(id =>
+        if (!accesoFavoritos) favoritos = favoritos.filter(id =>
             productos.some(producto => producto.id === id)
         );
 
@@ -221,6 +257,7 @@ export async function cargarProductos() {
 
         actualizarContadorFavoritos();
         aplicarFiltros();
+        document.dispatchEvent(new Event("nexory:favoritos"));
 
         mostrarNotificacion(
             "¡Bienvenido a NEXORY!"
@@ -246,7 +283,7 @@ export async function cargarProductos() {
         Swal.fire({
             icon: "error",
             title: "Error de carga",
-            text: "No pudimos obtener los productos. Verificá la conexión y las rutas de los archivos.",
+            text: "No pudimos obtener los productos. Verificá la conexión, data/catalogo.json y la configuración del catálogo en Supabase.",
             confirmButtonText: "Entendido"
         });
 
@@ -302,7 +339,7 @@ function generarCategorias() {
                     <i class="bi ${icono}"
                         aria-hidden="true"></i>
 
-                    <h3>${nombre}</h3>
+                    <h3>${escaparHtml(nombre)}</h3>
 
                     <p>${cantidad} productos</p>
 
@@ -534,8 +571,8 @@ function crearTarjetaProducto(producto) {
                 </button>
 
                 <img
-                    src="${imagen}"
-                    alt="${nombre}"
+                    src="${escaparHtml(imagen)}"
+                    alt="${escaparHtml(nombre)}"
                     loading="lazy"
                     data-imagen-producto>
 
@@ -553,15 +590,15 @@ function crearTarjetaProducto(producto) {
             <div class="producto-info">
 
                 <span class="producto-marca">
-                    ${marca}
+                    ${escaparHtml(marca)}
                 </span>
 
                 <h3 class="producto-nombre">
-                    ${nombre}
+                    ${escaparHtml(nombre)}
                 </h3>
 
                 <p class="producto-descripcion">
-                    ${descripcion}
+                    ${escaparHtml(descripcion)}
                 </p>
 
                 <div class="producto-precios">
@@ -598,7 +635,7 @@ function crearTarjetaProducto(producto) {
                         class="btn-detalles"
                         data-accion="detalles"
                         data-id="${id}"
-                        aria-label="Ver detalles de ${nombre}"
+                        aria-label="Ver detalles de ${escaparHtml(nombre)}"
                         title="Ver detalles">
 
                         <i class="bi bi-eye"></i>
@@ -932,70 +969,82 @@ function actualizarContadorFavoritos() {
 }
 
 
-export function alternarFavorito(id) {
+// Los favoritos de invitado nunca se mezclan con una cuenta.
+let accesoFavoritos = null;
+let revisionFavoritos = 0;
+let favoritosOcupados = false;
+let favoritosCargados = true;
 
-    const producto = obtenerProductoPorId(id);
-
-    if (!producto) {
-
-        return;
-
-    }
-
-    const favoritosAnteriores = [...favoritos];
-
-    const yaEsFavorito = esFavorito(producto.id);
-
-    if (yaEsFavorito) {
-
-        favoritos = favoritos.filter(
-            favorito => favorito !== producto.id
-        );
-
-    } else {
-
-        favoritos.push(producto.id);
-
-    }
-
-    try {
-
-        guardarFavoritos();
-
-    } catch (error) {
-
-        favoritos = favoritosAnteriores;
-
-        mostrarNotificacion(
-            "No se pudieron guardar los favoritos",
-            "error"
-        );
-
-        return;
-
-    }
-
+function refrescarVistaFavoritos() {
     actualizarContadorFavoritos();
-
-    if (soloFavoritos) {
-
-        productosFiltrados = productosFiltrados.filter(
-            elemento => esFavorito(elemento.id)
-        );
-
-    }
-
-    renderizarProductos();
-
-    mostrarNotificacion(
-        yaEsFavorito
-            ? "Producto eliminado de favoritos"
-            : "Producto agregado a favoritos",
-        yaEsFavorito ? "info" : "success"
-    );
-
+    if (baseDatos) aplicarFiltros();
+    document.dispatchEvent(new Event("nexory:favoritos"));
 }
 
+export function obtenerFavoritosCuenta() {
+    return { ids: [...favoritos], ocupado: favoritosOcupados, cargado: favoritosCargados };
+}
+
+export function configurarFavoritosCuenta(acceso) {
+    revisionFavoritos++;
+    accesoFavoritos = acceso;
+    favoritosOcupados = false;
+    favoritosCargados = !acceso;
+    favoritos = acceso ? [] : cargarFavoritos();
+    refrescarVistaFavoritos();
+}
+
+export async function sincronizarFavoritosCuenta() {
+    const acceso = accesoFavoritos;
+    if (!acceso || favoritosOcupados) return;
+    const revision = revisionFavoritos;
+    favoritosOcupados = true;
+    refrescarVistaFavoritos();
+    try {
+        const ids = await acceso.leer();
+        if (revision !== revisionFavoritos) return;
+        favoritos = [...new Set(ids.filter(Number.isInteger))];
+        favoritosCargados = true;
+    } catch {
+        if (revision === revisionFavoritos) favoritosCargados = false;
+    } finally {
+        if (revision === revisionFavoritos) {
+            favoritosOcupados = false;
+            refrescarVistaFavoritos();
+        }
+    }
+}
+
+export async function alternarFavorito(id) {
+    const producto = obtenerProductoPorId(id);
+    if (!producto || favoritosOcupados) return;
+    if (accesoFavoritos && !favoritosCargados) {
+        mostrarNotificacion("No se han cargado tus favoritos. Reintentá desde Mi cuenta.", "warning");
+        return;
+    }
+    const anterior = [...favoritos];
+    const yaEsFavorito = esFavorito(producto.id);
+    const revision = revisionFavoritos;
+    const acceso = accesoFavoritos;
+    favoritosOcupados = true;
+    try {
+        if (acceso) await acceso.cambiar(producto.id, !yaEsFavorito);
+        if (revision !== revisionFavoritos) return;
+        favoritos = yaEsFavorito ? favoritos.filter(x => x !== producto.id) : [...favoritos, producto.id];
+        if (!acceso) guardarFavoritos();
+        mostrarNotificacion(yaEsFavorito ? "Producto eliminado de favoritos" : "Producto agregado a favoritos", yaEsFavorito ? "info" : "success");
+    } catch {
+        if (revision === revisionFavoritos) {
+            favoritos = anterior;
+            mostrarNotificacion("No se pudieron guardar los favoritos", "error");
+        }
+    } finally {
+        if (revision === revisionFavoritos) {
+            favoritosOcupados = false;
+            refrescarVistaFavoritos();
+        }
+    }
+}
 
 // ========================================
 // 19. FILTRO DE FAVORITOS Y OFERTAS
@@ -1095,7 +1144,7 @@ export function mostrarDetallesProducto(id) {
 
     Swal.fire({
 
-        title: nombre,
+        titleText: nombre,
 
         imageUrl: imagen,
         imageAlt: nombre,
@@ -1109,17 +1158,17 @@ export function mostrarDetallesProducto(id) {
 
                 <p>
                     <strong>Marca:</strong>
-                    ${marca}
+                    ${escaparHtml(marca)}
                 </p>
 
                 <p>
                     <strong>Categoría:</strong>
-                    ${categoriaProducto?.nombre || categoria}
+                    ${escaparHtml(categoriaProducto?.nombre || categoria)}
                 </p>
 
                 <p>
                     <strong>Descripción:</strong>
-                    ${descripcion}
+                    ${escaparHtml(descripcion)}
                 </p>
 
                 <p>

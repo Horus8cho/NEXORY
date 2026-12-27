@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>NEXORY | Administración</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Orbitron:wght@600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="../css/admin.css">
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script type="module" src="admin.js"></script>
+</head>
+<body>
+<div id="acceso" class="acceso"><a href="../index.html" class="marca"><span>N</span> NEXORY</a><h1 id="accesoTitulo">Verificando acceso</h1><p id="accesoMensaje" role="status">Comprobando tu sesión y tus permisos…</p><a href="../index.html" class="primario">Volver a la tienda</a><button id="reintentar" hidden>Reintentar</button></div>
+<div id="panel" class="layout" hidden>
+<aside class="sidebar">
+<a class="marca" href="../index.html"><span>N</span> NEXORY</a>
+<nav aria-label="Administración">
+<button data-tab="resumen" class="activo"><i class="bi bi-grid"></i> Resumen</button>
+<button data-tab="productos"><i class="bi bi-box-seam"></i> Productos</button>
+<button data-tab="pedidos"><i class="bi bi-receipt"></i> Pedidos</button>
+<button data-tab="distribuidoras"><i class="bi bi-truck"></i> Distribuidoras</button>
+<button data-tab="cupones"><i class="bi bi-ticket-perforated"></i> Cupones</button>
+<button data-tab="ajustes"><i class="bi bi-gear"></i> Configuración</button>
+</nav>
+<div class="sidebar-pie"><a href="../index.html"><i class="bi bi-arrow-left"></i> Volver a la tienda</a><button id="salir"><i class="bi bi-box-arrow-right"></i> Cerrar sesión</button></div>
+</aside>
+<main>
+<header class="cabecera"><div><p class="eyebrow">Administración · Entorno de prueba</p><h1 id="titulo">Resumen</h1></div><div class="identidad"><span class="punto"></span><span id="emailAdmin"></span></div></header>
+<p id="mensaje" role="status" aria-live="polite"></p>
+<section data-seccion="resumen">
+<div class="metricas">
+<article><i class="bi bi-box-seam"></i><p>Productos activos</p><strong id="metProductos">—</strong></article>
+<article><i class="bi bi-exclamation-circle"></i><p>Sin stock</p><strong id="metStock">—</strong></article>
+<article><i class="bi bi-receipt"></i><p>Pedidos simulados</p><strong id="metPedidos">—</strong></article>
+<article><i class="bi bi-people"></i><p>Clientes con simulaciones</p><strong id="metClientes">—</strong></article>
+</div>
+<div class="panel"><div class="fila"><h2>Últimos pedidos simulados</h2><button data-ir="pedidos">Ver todos</button></div><div id="resumenPedidos"></div></div>
+</section>
+<section data-seccion="productos" hidden>
+<div class="panel"><div class="fila"><h2>Catálogo e inventario</h2><button id="nuevoProducto" class="primario">+ Nuevo producto</button></div><div class="filtros"><input id="buscarProductos" type="search" placeholder="Buscar producto, marca o ID…" aria-label="Buscar producto"><select id="estadoProductos" aria-label="Estado del producto"><option value="todos">Todos los estados</option><option value="activos">Activos</option><option value="archivados">Archivados</option><option value="agotados">Sin stock</option></select></div><div class="tabla-wrap"><table><thead><tr><th>Producto</th><th>Precio UYU</th><th>Stock</th><th>Estado</th><th>Acción</th></tr></thead><tbody id="tablaProductos"></tbody></table></div></div>
+<form id="formProducto" class="panel formulario" hidden>
+<div class="fila"><h2 id="tituloProducto">Nuevo producto</h2><button type="button" data-cerrar="formProducto">Cerrar</button></div>
+<div class="campos">
+<label>Nombre<input name="nombre" required maxlength="180" placeholder="Ej.: Teclado mecánico"></label>
+<label>Marca<input name="marca" required maxlength="100" placeholder="Ej.: Nexory"></label>
+<label>Categoría<select name="categoria" id="categorias" required></select></label>
+<label>Precio (UYU)<input name="precio" type="number" min="1" max="100000000" required></label>
+<label>Descuento (%)<input name="descuento" type="number" min="0" max="99" value="0" required></label>
+<label>Stock<input name="stock" type="number" min="0" max="1000000" value="0" required></label>
+<label class="ancho">Imagen autorizada (ruta WebP local)<input name="imagen" required placeholder="./assets/img/productos/nombre.webp"></label>
+<label class="ancho">Descripción<textarea name="descripcion" required maxlength="2000" rows="3"></textarea></label>
+<label class="check"><input type="checkbox" name="destacado"> Destacado</label><label class="check"><input type="checkbox" name="nuevo"> Nuevo</label>
+<label class="check"><input type="checkbox" name="activo" checked> Publicado</label>
+</div><button type="submit" class="primario">Guardar producto</button></form>
+</section>
+<section data-seccion="pedidos" hidden><div class="panel"><h2>Historial de simulaciones</h2><p class="nota">Estos pedidos no representan cobros ni despachos. El estado solo sirve para revisión interna.</p><div id="listaPedidos"></div></div></section>
+<section data-seccion="distribuidoras" hidden><div class="panel"><div class="fila"><h2>Distribuidoras</h2><button id="nuevaDistribuidora" class="primario">+ Agregar</button></div><p class="nota">Registro privado de contactos. No ingreses contraseñas, tokens ni claves de API.</p><div id="listaDistribuidoras"></div></div>
+<form id="formDistribuidora" class="panel formulario" hidden><div class="fila"><h2>Editar distribuidora</h2><button type="button" data-cerrar="formDistribuidora">Cerrar</button></div><div class="campos"><label>Nombre<input name="nombre" required maxlength="100" placeholder="Ej.: Unicom"></label><label>Contacto<input name="contacto" maxlength="250" placeholder="Correo comercial o teléfono"></label><label>Estado<select name="estado"><option value="pendiente">Pendiente</option><option value="en_contacto">En contacto</option><option value="autorizada">Autorizada</option><option value="inactiva">Inactiva</option></select></label><label class="ancho">Notas<textarea name="notas" maxlength="1500" rows="3"></textarea></label></div><button type="submit" class="primario">Guardar distribuidora</button></form></section>
+<section data-seccion="cupones" hidden><div class="panel"><div class="fila"><h2>Cupones y promociones</h2><button id="nuevoCupon" class="primario">+ Nuevo cupón</button></div><div id="listaCupones"></div></div>
+<form id="formCupon" class="panel formulario" hidden><div class="fila"><h2>Configurar cupón</h2><button type="button" data-cerrar="formCupon">Cerrar</button></div><div class="campos"><label>Código<input name="codigo" required maxlength="30" placeholder="NEXORY10"></label><label>Descuento (%)<input name="descuento" type="number" min="1" max="99" required></label><label>Compra mínima (UYU)<input name="compra_minima" type="number" min="0" max="100000000" value="0" required></label><label class="check"><input type="checkbox" name="activo" checked> Activo</label></div><button type="submit" class="primario">Guardar cupón</button></form></section>
+<section data-seccion="ajustes" hidden><form id="formAjustes" class="panel formulario"><h2>Configuración de envíos</h2><p class="nota">Importes usados en el checkout simulado de la tienda.</p><div class="campos"><label>Costo de envío (UYU)<input name="costo_envio" type="number" min="0" max="10000000" required></label><label>Envío gratis desde (UYU)<input name="envio_gratis_desde" type="number" min="0" max="100000000" required></label></div><button type="submit" class="primario">Guardar configuración</button></form></section>
+</main></div>
+</body></html>

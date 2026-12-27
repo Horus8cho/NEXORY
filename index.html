@@ -760,12 +760,57 @@
             </form>
             <section id="cuentaPerfil" data-cuenta-form="perfil" hidden>
                 <div class="cuenta-perfil-card"><div class="cuenta-avatar" id="perfilInicial" aria-hidden="true">N</div><div><strong id="perfilNombre"></strong><p id="perfilEmail"></p></div></div>
-                <form id="formPerfil" class="cuenta-form">
-                    <label for="perfilEditarNombre">Nombre visible</label>
-                    <input id="perfilEditarNombre" name="nombre" autocomplete="given-name" maxlength="80" required>
-                    <button type="submit" class="btn-primario" disabled>Guardar cambios</button>
-                </form>
-                <p class="cuenta-nota">El carrito y los favoritos siguen guardándose en este navegador. Los pedidos son simulados y no están asociados a tu cuenta todavía.</p>
+                <nav class="cliente-tabs" aria-label="Secciones de mi cuenta">
+                    <button type="button" data-cliente-tab="perfil" aria-pressed="true">Perfil</button>
+                    <button type="button" data-cliente-tab="direcciones" aria-pressed="false">Direcciones</button>
+                    <button type="button" data-cliente-tab="favoritos" aria-pressed="false">Favoritos</button>
+                    <button type="button" data-cliente-tab="pedidos" aria-pressed="false">Pedidos</button>
+                    <button type="button" data-cliente-tab="seguridad" aria-pressed="false">Seguridad</button>
+                </nav>
+                <section data-cliente-seccion="perfil">
+                    <form id="formPerfil" class="cuenta-form">
+                        <label for="perfilEditarNombre">Nombre</label>
+                        <input id="perfilEditarNombre" name="nombre" autocomplete="given-name" maxlength="80" required>
+                        <label for="perfilApellido">Apellido</label>
+                        <input id="perfilApellido" name="apellido" autocomplete="family-name" maxlength="80">
+                        <label for="perfilTelefono">Teléfono</label>
+                        <input id="perfilTelefono" name="telefono" type="tel" autocomplete="tel" maxlength="30">
+                        <button type="submit" class="btn-primario" disabled>Guardar cambios</button>
+                    </form>
+                    <p class="cuenta-nota">Entorno de prueba: no ingreses datos reales de clientes.</p>
+                </section>
+                <section data-cliente-seccion="direcciones" hidden>
+                    <div class="cliente-seccion-titulo"><h3>Mis direcciones</h3><button type="button" id="nuevaDireccion" class="cuenta-secundario">+ Agregar</button></div>
+                    <div id="listaDirecciones" class="cliente-lista" aria-live="polite"></div>
+                    <form id="formDireccion" class="cuenta-form cliente-form-direccion" hidden>
+                        <h4 id="direccionTitulo">Nueva dirección</h4>
+                        <label for="dirAlias">Alias</label><input id="dirAlias" name="alias" maxlength="60" required placeholder="Ej.: Casa o trabajo">
+                        <label for="dirDestinatario">Destinatario</label><input id="dirDestinatario" name="destinatario" maxlength="100" required placeholder="Ej.: Ana Pérez">
+                        <label for="dirCalle">Calle y número</label><input id="dirCalle" name="calle" maxlength="200" required placeholder="Ej.: Calle Ejemplo 123, apto. 2">
+                        <label for="dirLocalidad">Localidad</label><input id="dirLocalidad" name="localidad" maxlength="100" required placeholder="Ej.: Ciudad de la Costa">
+                        <label for="dirDepartamento">Departamento</label><select id="dirDepartamento" name="departamento" required><option value="">Seleccioná (ej.: Canelones)</option></select>
+                        <label for="dirCP">Código postal (opcional)</label><input id="dirCP" name="codigo_postal" maxlength="12" placeholder="Ej.: 15000">
+                        <button type="submit" class="btn-primario" disabled>Guardar dirección</button>
+                        <button type="button" class="cuenta-secundario" id="cancelarDireccion">Cancelar</button>
+                    </form>
+                </section>
+                <section data-cliente-seccion="favoritos" hidden>
+                    <div class="cliente-seccion-titulo"><h3>Mis favoritos</h3><button type="button" id="refrescarFavoritos" class="cuenta-secundario">Actualizar</button></div>
+                    <p class="cuenta-nota">Los favoritos de la cuenta se sincronizan con Supabase. Los favoritos de invitado permanecen aparte.</p>
+                    <div id="listaFavoritosCuenta" class="cliente-lista" aria-live="polite"></div>
+                    <button type="button" id="irFavoritos" class="cuenta-secundario">Ver catálogo</button>
+                </section>
+                <section data-cliente-seccion="pedidos" hidden>
+                    <div class="cliente-seccion-titulo"><h3>Mis pedidos</h3><button type="button" id="refrescarPedidos" class="cuenta-secundario">Actualizar</button></div>
+                    <p class="cuenta-nota">Solo simulaciones de compra de esta cuenta. No se realizan cobros ni despachos reales.</p>
+                    <div id="listaPedidosCuenta" class="cliente-lista" aria-live="polite"></div>
+                </section>
+                <section data-cliente-seccion="seguridad" hidden>
+                    <h3>Seguridad de tu cuenta</h3>
+                    <p class="cuenta-nota">Te enviaremos un enlace a tu correo para establecer una nueva contraseña.</p>
+                    <button type="button" id="cambiarClaveCuenta" class="btn-primario">Cambiar contraseña</button>
+                </section>
+                <a id="enlaceAdmin" class="cuenta-secundario admin-link" href="./admin/" hidden>Panel de administración <i class="bi bi-arrow-up-right"></i></a>
                 <button type="button" class="cuenta-secundario cuenta-salir" id="cuentaSalir">Cerrar sesión</button>
             </section>
             <p class="cuenta-mensaje" id="cuentaMensaje" role="status" aria-live="polite"></p>
