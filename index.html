@@ -31,7 +31,7 @@
 
 </head>
 
-<body>
+<body id="inicio">
 
     <!-- Barra superior -->
 
@@ -49,11 +49,11 @@
 
     <!-- Encabezado -->
 
-    <header class="header" id="inicio">
+    <header class="header">
 
         <div class="header-contenedor">
 
-            <a href="#inicio" class="logo">
+            <a href="#inicio" class="logo" aria-label="Nexory, volver al inicio">
                 <span class="logo-icono">N</span>
 
                 <div class="logo-texto">
@@ -262,9 +262,9 @@
                     NEXORY STORE
                 </span>
 
-                <h2>Nuestros productos</h2>
+                <h2 id="tituloCatalogo">Nuestros productos</h2>
 
-                <p>
+                <p id="subtituloCatalogo">
                     Encontrá la tecnología ideal para vos.
                 </p>
 
@@ -272,7 +272,7 @@
 
             <!-- Buscador y filtros -->
 
-            <div class="filtros">
+            <div class="filtros" id="filtrosCatalogo">
 
                 <div class="filtro-grupo">
 
@@ -287,7 +287,7 @@
 
                         <input type="search"
                             id="buscarProducto"
-                            placeholder="¿Qué estás buscando?">
+                            placeholder="Buscar en todo el catálogo">
 
                     </div>
 
@@ -363,11 +363,12 @@
 
             <!-- Contador -->
 
-            <div class="catalogo-informacion">
+            <div class="catalogo-informacion" id="resultadosProductos" tabindex="-1">
 
                 <p id="contadorProductos" aria-live="polite">
                     0 productos encontrados
                 </p>
+                <button id="volverCatalogo" type="button" class="btn-limpiar" hidden><i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al catálogo</button>
 
             </div>
 
@@ -409,9 +410,10 @@
 
                 <i class="bi bi-search"></i>
 
-                <h3>No encontramos productos</h3>
+                <h3 id="tituloSinResultados">No encontramos productos</h3>
 
-                <p>Probá utilizando otros filtros.</p>
+                <p id="textoSinResultados">Probá utilizando otros filtros.</p>
+                <button type="button" id="reintentarFavoritosCatalogo" class="btn-secundario" hidden>Reintentar favoritos</button>
 
             </div>
 
@@ -798,7 +800,7 @@
                     <div class="cliente-seccion-titulo"><h3>Mis favoritos</h3><button type="button" id="refrescarFavoritos" class="cuenta-secundario">Actualizar</button></div>
                     <p class="cuenta-nota">Los favoritos de la cuenta se sincronizan con Supabase. Los favoritos de invitado permanecen aparte.</p>
                     <div id="listaFavoritosCuenta" class="cliente-lista" aria-live="polite"></div>
-                    <button type="button" id="irFavoritos" class="cuenta-secundario">Ver catálogo</button>
+                    <button type="button" id="irFavoritos" class="cuenta-secundario">Ver favoritos en catálogo</button>
                 </section>
                 <section data-cliente-seccion="pedidos" hidden>
                     <div class="cliente-seccion-titulo"><h3>Mis pedidos</h3><button type="button" id="refrescarPedidos" class="cuenta-secundario">Actualizar</button></div>

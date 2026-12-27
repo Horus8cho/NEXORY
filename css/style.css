@@ -2608,3 +2608,8 @@ dialog::backdrop {
 /* V6: procedencia visible de imágenes del catálogo. */
 .imagen-ilustracion{position:absolute;bottom:10px;left:10px;padding:5px 8px;background:#171925ed;color:#f2e5ff;border:1px solid #675391;border-radius:6px;font-size:.67rem;font-weight:600;z-index:2;}
 .imagen-credito{display:block;color:var(--gris);font-size:.72rem;overflow-wrap:anywhere;margin:5px 0;line-height:1.4;}
+
+/* V8.3: colección de favoritos y retorno al catálogo */
+.catalogo-informacion { flex-wrap: wrap; gap: 12px; }
+#volverCatalogo { flex-shrink: 0; }
+#reintentarFavoritosCatalogo { margin-top: 16px; }

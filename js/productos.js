@@ -679,10 +679,21 @@ export function renderizarProductos() {
 
     configurarImagenesProvisionales();
 
-    contadorProductos.textContent =
-        `Mostrando ${productosVisibles.length} de ` +
-        `${productosFiltrados.length} productos`;
+    const categoriaActual = categorias.find(categoria => categoria.id === filtroCategoria.value);
+    const sincronizando = soloFavoritos && !favoritosCargados && favoritosOcupados;
+    const falloFavoritos = soloFavoritos && !favoritosCargados && !favoritosOcupados;
+    contadorProductos.textContent = sincronizando ? "Mis favoritos · Cargando…" :
+        falloFavoritos ? "Mis favoritos · No disponibles" :
+        (soloFavoritos ? "Mis favoritos · " : categoriaActual ? categoriaActual.nombre + " · " : "") +
+        `Mostrando ${productosVisibles.length} de ${productosFiltrados.length} productos`;
 
+    document.querySelector("#tituloSinResultados").textContent =
+        sincronizando ? "Cargando tus favoritos…" : falloFavoritos ? "No pudimos cargar tus favoritos" :
+        soloFavoritos ? (favoritos.length ? "No hay favoritos disponibles" : "Todavía no tenés favoritos") : "No encontramos productos";
+    document.querySelector("#textoSinResultados").textContent =
+        sincronizando ? "Estamos consultando los productos de tu cuenta." : falloFavoritos ? "Reintentá la sincronización." :
+        soloFavoritos ? (favoritos.length ? "Es posible que algún producto ya no esté publicado." : "Tocá el corazón de un producto para guardarlo acá.") : "Probá utilizando otros filtros.";
+    document.querySelector("#reintentarFavoritosCatalogo").hidden = !falloFavoritos;
     sinResultados.hidden =
         productosFiltrados.length !== 0;
 
@@ -738,6 +749,22 @@ function configurarImagenesProvisionales() {
 // ========================================
 // 14. BUSCADOR Y FILTROS
 // ========================================
+
+// Una búsqueda escrita empieza en todo el catálogo. Los filtros manuales
+// siguen disponibles para acotar los resultados después de escribir.
+export function buscarEnTodoElCatalogo() {
+    if (!baseDatos) return;
+
+    if (buscarProducto.value.trim()) {
+        filtroCategoria.value = "todos";
+        filtroMarca.value = "todos";
+        soloFavoritos = false;
+        soloOfertas = false;
+        actualizarEstadoBotones();
+    }
+
+    aplicarFiltros();
+}
 
 export function aplicarFiltros() {
 
@@ -864,14 +891,23 @@ export function aplicarFiltros() {
 
 export function seleccionarCategoria(categoria) {
 
-    filtroCategoria.value = categoria;
+    if (!baseDatos || !categorias.some(item => item.id === categoria)) return;
 
+    // Una tarjeta abre la categoría completa, no una combinación de filtros anterior.
+    buscarProducto.value = "";
+    filtroMarca.value = "todos";
+    soloFavoritos = false;
+    soloOfertas = false;
+    filtroCategoria.value = categoria;
+    actualizarEstadoBotones();
     aplicarFiltros();
 
-    document.querySelector("#productos")
-        .scrollIntoView({
-            block: "start"
-        });
+    // En pantallas angostas los filtros ocupan varias filas. El contador está
+    // inmediatamente antes de las tarjetas (o del aviso de categoría vacía).
+    const modoCompacto = window.matchMedia("(max-width: 992px)").matches;
+    const destino = document.querySelector(modoCompacto ? "#resultadosProductos" : "#productos");
+    if (modoCompacto) destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "start", behavior: modoCompacto ? "instant" : "auto" });
 
 }
 
@@ -1060,26 +1096,28 @@ export async function alternarFavorito(id) {
 // 19. FILTRO DE FAVORITOS Y OFERTAS
 // ========================================
 
-export function alternarFiltroFavoritos() {
-
-    if (!baseDatos) {
-
-        return;
-
-    }
-
-    soloFavoritos = !soloFavoritos;
-
+// Abrir siempre la colección completa. El botón visible permite volver al catálogo.
+export function mostrarFavoritos() {
+    if (!baseDatos) return;
+    buscarProducto.value = "";
+    filtroCategoria.value = "todos";
+    filtroMarca.value = "todos";
+    soloOfertas = false;
+    soloFavoritos = true;
     actualizarEstadoBotones();
     aplicarFiltros();
-
-    document.querySelector("#productos")
-        .scrollIntoView({
-            block: "start"
-        });
-
+    const destino = document.querySelector("#resultadosProductos");
+    destino.focus({ preventScroll: true });
+    destino.scrollIntoView({ block: "start", behavior: "instant" });
+    if (accesoFavoritos && !favoritosCargados && !favoritosOcupados) sincronizarFavoritosCuenta();
 }
 
+export function salirFavoritos() {
+    if (!soloFavoritos) return;
+    soloFavoritos = false;
+    actualizarEstadoBotones();
+    aplicarFiltros();
+}
 
 export function alternarFiltroOfertas() {
 
@@ -1089,6 +1127,7 @@ export function alternarFiltroOfertas() {
 
     }
 
+    soloFavoritos = false;
     soloOfertas = !soloOfertas;
 
     actualizarEstadoBotones();
@@ -1105,6 +1144,11 @@ export function alternarFiltroOfertas() {
 
 
 function actualizarEstadoBotones() {
+
+    document.querySelector("#tituloCatalogo").textContent = soloFavoritos ? "Mis favoritos" : "Nuestros productos";
+    document.querySelector("#subtituloCatalogo").textContent = soloFavoritos ? "Los productos que guardaste para más adelante." : "Encontrá la tecnología ideal para vos.";
+    document.querySelector("#filtrosCatalogo").hidden = soloFavoritos;
+    document.querySelector("#volverCatalogo").hidden = !soloFavoritos;
 
     btnFavoritos.classList.toggle(
         "activo",

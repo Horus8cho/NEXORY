@@ -1,5 +1,5 @@
-import { cargarProductos, aplicarFiltros, seleccionarCategoria, limpiarFiltros,
-    mostrarMasProductos, alternarFavorito, alternarFiltroFavoritos,
+import { cargarProductos, aplicarFiltros, buscarEnTodoElCatalogo, seleccionarCategoria, limpiarFiltros,
+    mostrarMasProductos, alternarFavorito, mostrarFavoritos, salirFavoritos,
     alternarFiltroOfertas, mostrarDetallesProducto, obtenerBaseDatos, obtenerProductoPorId, formatearPrecio, calcularPrecioFinal,
     configurarFavoritosCuenta, sincronizarFavoritosCuenta, obtenerFavoritosCuenta } from "./productos.js";
 import { inicializarCarrito, agregarAlCarrito, sincronizarCarrito, configurarPedidosCuenta } from "./carrito.js";
@@ -34,7 +34,7 @@ function configurarEventos() {
         const tarjeta = evento.target.closest("[data-categoria]");
         if (tarjeta) seleccionarCategoria(tarjeta.dataset.categoria);
     });
-    elemento("buscarProducto").addEventListener("input", aplicarFiltros);
+    elemento("buscarProducto").addEventListener("input", buscarEnTodoElCatalogo);
     ["filtroCategoria", "filtroMarca", "ordenProductos"].forEach(id =>
         elemento(id).addEventListener("change", aplicarFiltros)
     );
@@ -42,14 +42,21 @@ function configurarEventos() {
     elemento("cargarMas").addEventListener("click", mostrarMasProductos);
     elemento("reintentarCarga").addEventListener("click", iniciarCatalogo);
     elemento("btnFavoritos").addEventListener("click", () => {
-        if (obtenerBaseDatos()) alternarFiltroFavoritos();
+        if (obtenerBaseDatos()) mostrarFavoritos();
     });
+    elemento("volverCatalogo").addEventListener("click", () => {
+        salirFavoritos();
+        elemento("productos").scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    elemento("reintentarFavoritosCatalogo").addEventListener("click", sincronizarFavoritosCuenta);
+    document.querySelectorAll('a[href="#productos"]:not(#verOfertas)').forEach(enlace => enlace.addEventListener("click", salirFavoritos));
     elemento("verOfertas").addEventListener("click", evento => {
         evento.preventDefault();
         if (obtenerBaseDatos()) alternarFiltroOfertas();
         cerrarMenu();
     });
     elemento("btnBuscar").addEventListener("click", () => {
+        salirFavoritos();
         elemento("productos").scrollIntoView({ block: "start" });
         elemento("buscarProducto").focus({ preventScroll: true });
     });
@@ -58,6 +65,19 @@ function configurarEventos() {
         botonMenu.setAttribute("aria-expanded", String(activo));
     });
     menu.querySelectorAll("a").forEach(enlace => enlace.addEventListener("click", cerrarMenu));
+    // El encabezado es sticky: volver a su posición no equivale a volver al inicio.
+    document.querySelectorAll('a[href="#inicio"]').forEach(enlace => {
+        enlace.addEventListener("click", evento => {
+            if (evento.defaultPrevented || evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey || evento.altKey) return;
+            evento.preventDefault();
+            cerrarMenu();
+            // Conservá los fragmentos de autenticación; solo sustituí anclas de navegación.
+            if (["#productos", "#categorias", "#nosotros", "#inicio"].includes(location.hash)) {
+                history.replaceState(history.state, "", "#inicio");
+            }
+            window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+        });
+    });
 }
 
 configurarEventos();
@@ -615,7 +635,7 @@ function configurarPanelCliente() {
     elemento("refrescarFavoritos").addEventListener("click", sincronizarFavoritosCuenta);
     elemento("refrescarPedidos").addEventListener("click", cargarPedidosCuenta);
     elemento("irFavoritos").addEventListener("click", () => {
-        cuentaPanel.close(); elemento("productos").scrollIntoView({ block: "start" });
+        cuentaPanel.close(); mostrarFavoritos();
     });
     document.addEventListener("nexory:favoritos", renderFavoritosCuenta);
     elemento("cambiarClaveCuenta").addEventListener("click", () => {
