@@ -128,3 +128,31 @@ Este paquete nuevo conserva V3 e incorpora un dashboard separado en `admin/index
 - Se validó el código y el paquete localmente; falta ejecutar y probar el SQL en tu proyecto y comprobar estas políticas en vivo. Para producción sigue siendo necesario un backend de pedidos, precios, stock y pagos verificados, integración autorizada de proveedores y revisión de seguridad/privacidad.
 
 Referencias: https://supabase.com/docs/guides/database/postgres/row-level-security y https://supabase.com/docs/guides/getting-started/api-keys
+
+# V5 — Inventario, costos privados e historial
+
+## Actualizar desde V4 (no reinstalar)
+1. Conservá la carpeta de V4 y el archivo operativo `data/auth.json`. La base Supabase ya contiene tu catálogo modificado, usuarios y permisos.
+2. En Supabase SQL Editor creá una nueva consulta. Pegá **todo el archivo `supabase/003_inventario_privado.sql`**, ejecutalo y esperá el mensaje de éxito. No hace falta volver a ejecutar 001 ni 002. La migración no importa productos ni cambia precios/stock existentes.
+3. Descomprimí V5 en una carpeta nueva, copiá el `data/auth.json` operativo desde V4 a la nueva carpeta data/, abrí Live Server en la raíz y recargá con Ctrl + F5. Si usás la misma URL local, iniciá sesión como antes. Tu rol administrador no cambia.
+4. Ingresá a Mi cuenta > Panel de administración. Si el panel informa Datos no disponibles, revisá si se ejecutó 003.
+
+## Funcionalidades nuevas
+- En el resumen, las alertas incluyen los productos activos agotados y con stock bajo; stock bajo significa mayor que cero pero menor o igual al mínimo. El mínimo por defecto es 5, configurable por producto. No hay alertas por correo ni stock real de proveedores.
+- En Productos, el precio final es idéntico al de la tienda y el editor se abre antes de la tabla con vista previa del descuento.
+- Acción **Costos** por producto: registra costo unitario UYU, distribuidora existente, SKU de proveedor y stock mínimo. El costo puede quedar vacío (desconocido); cero es un costo válido explícito. No se asignan costos ficticios ni proveedores sin datos. Los campos se guardan aparte, en una tabla de acceso exclusivamente administrativo con RLS.
+- Margen bruto estimado: precio de venta redondeado menos costo unitario; porcentaje = margen / precio final × 100, no aplicable si el precio final es cero. Comparar costo y precio sobre la misma base fiscal. No contempla cupones, envíos, impuestos, comisiones, gastos, devoluciones ni representa ganancias netas. El costo y el margen no se entregan al catálogo público.
+- Historial: a partir de la instalación, cada modificación de precio, descuento o stock se guarda automáticamente en la misma transacción del producto. No se reconstruyen los cambios anteriores, incluido el cambio de precio probado en V4. Se muestran los últimos 200 registros y se pueden filtrar. El historial es de solo lectura desde la aplicación, incluso para administradores. La base de datos/propietario sigue teniendo acceso administrativo.
+- Gráfico: conteo de pedidos simulados de los últimos siete días según la zona horaria de Montevideo. No representa ventas reales.
+- Esta versión conserva los formularios de direcciones, los favoritos, los pedidos simulados y el catálogo de V4. La carga directa de nuevas imágenes y la integración de APIs de proveedores quedan pendientes.
+
+## Pruebas de aceptación (usar solo datos ficticios)
+- Cambiá temporalmente el precio o stock de un producto, guardá, verificá el nuevo valor, revisá Historial de cambios y restaurá el valor original. Deberían aparecer dos cambios.
+- Registrá un mínimo mayor que el stock positivo y verificá el contador y filtro de alertas. Restauralo.
+- Ingresá costo de prueba 1800 en un producto de precio 2495 con 10% de descuento: precio final 2246; margen 446,00 y 19,9%. Eliminá el costo dejando el campo vacío; debe indicar Sin costo y no $0.
+- Abrí la tienda en incógnito: debe cargar los productos activos y no debe permitir ver el panel sin iniciar sesión. Repetí con una cuenta normal no autorizada.
+- Con dos sesiones, probá que una cuenta sin rol no pueda leer/escribir nexory_costos ni leer/editar nexory_historial_producto a través de la Data API. Incluso el administrador no tiene permisos de insertar/editar directamente el historial. No validar RLS con el rol postgres del Table Editor.
+- Comprueba la edición de direcciones, favoritos y pedidos simulados ya existentes.
+- Los archivos JS y rutas se validan localmente y el dashboard se prueba con datos simulados; la migración y permisos deben verificarse contra tu Supabase. No hay pagos, automatización de compras a terceros ni despacho.
+
+Documentación de seguridad: https://supabase.com/docs/guides/database/functions y https://supabase.com/docs/guides/database/postgres/row-level-security.
